@@ -148,7 +148,9 @@ class VideoPlayer {
             referer?.takeIf { it.isNotBlank() }?.let { if (keys.none { k -> k.equals("referer", true) }) put("Referer", it) }
         }
         // Network streams go through the local proxy (DNS over HTTPS and every header); files play directly.
-        val mrl = if (url.startsWith("http://") || url.startsWith("https://")) HeaderProxy.wrap(url, all) else url
+        // Already a local proxy URL (e.g. a ClearKey stream being decrypted): played as it is.
+        val mrl = if (url.startsWith("http://127.0.0.1:")) url
+            else if (url.startsWith("http://") || url.startsWith("https://")) HeaderProxy.wrap(url, all) else url
         val options = buildList {
             add(":network-caching=${cx.desktop.core.Prefs.networkCachingMs}")
             add(":file-caching=1000")

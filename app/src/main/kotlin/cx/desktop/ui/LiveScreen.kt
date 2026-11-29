@@ -80,6 +80,19 @@ object LiveApi : MainAPI() {
     override val supportedTypes = setOf(TvType.Live)
     override suspend fun loadLinks(data: String, isCasting: Boolean, subtitleCallback: (SubtitleFile) -> Unit, callback: (ExtractorLink) -> Unit): Boolean {
         val c = LiveChannel.fromJson(JSONObject(data))
+        val drm = c.drm
+        if (drm != null && drm.startsWith("clearkey")) {
+            // ClearKey: the app decrypts the segments (local proxy) and VLC plays them as clear video.
+            val headers = buildMap {
+                c.userAgent?.let { put("User-Agent", it) }
+                c.referer?.let { put("Referer", it) }
+            }
+            val keys = if (drm.startsWith("clearkey|")) cx.desktop.player.Cenc.parseKeys(drm.removePrefix("clearkey|")) else emptyMap()
+            val licence = if (drm.startsWith("clearkey-url|")) drm.removePrefix("clearkey-url|") else null
+            val local = cx.desktop.player.HeaderProxy.wrapClearKey(c.url, headers, keys, licence)
+            callback(newExtractorLink("Live TV", c.name, local, if (c.url.contains(".mpd", true)) com.lagradost.cloudstream3.utils.ExtractorLinkType.DASH else null))
+            return true
+        }
         callback(newExtractorLink("Live TV", c.name, c.url) {
             c.referer?.let { referer = it }
             c.userAgent?.let { headers = mapOf("User-Agent" to it) }
@@ -126,7 +139,7 @@ fun LiveScreen(navigator: Navigator, radio: Boolean) {
 
     var drmInfo by remember { mutableStateOf<LiveChannel?>(null) }
     fun visible(list: List<LiveChannel>) = (if (radio || Live.showAdult) list else list.filter { !Live.isAdult(it) })
-        .let { l -> if (Live.hideDrm) l.filter { it.drm == null } else l }
+        .let { l -> if (Live.hideDrm) l.filter { it.playableHere } else l }
 
     fun select(id: String, fresh: Boolean) {
         if (id != current) group = null
@@ -188,8 +201,8 @@ fun LiveScreen(navigator: Navigator, radio: Boolean) {
             runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI("https://www.youtube.com/" + c.url.removePrefix("youtube:") + "/live")) }
             return
         }
-        if (c.drm != null) { drmInfo = c; return }
-        val playable = list.filter { !it.isYoutube && it.drm == null }.ifEmpty { listOf(c) }
+        if (!c.playableHere) { drmInfo = c; return }
+        val playable = list.filter { !it.isYoutube && it.playableHere }.ifEmpty { listOf(c) }
         val at = playable.indexOfFirst { it.key == c.key }.coerceAtLeast(0)
         val entry = { x: LiveChannel -> x.toJson().toString() to x.name }
         navigator.open(Screen.Player(PlayRequest(LiveApi, "live:" + c.url, c.name, c.logo, c.toJson().toString(),
@@ -254,7 +267,7 @@ fun LiveScreen(navigator: Navigator, radio: Boolean) {
                     val fav = c.key in favourites
                     Tile(c.name, when {
                             c.isYoutube -> "YouTube"
-                            c.drm != null -> "🔒 " + tr("DRM · Android sahaja", "DRM · Android only")
+                            !c.playableHere -> "🔒 " + tr("DRM · Android sahaja", "DRM · Android only")
                             else -> group?.takeIf { it != ALL } ?: Live.groupsOf(c).firstOrNull()?.second ?: c.group
                         },
                         c.logo, null, fav, {
@@ -271,8 +284,8 @@ fun LiveScreen(navigator: Navigator, radio: Boolean) {
         AlertDialog(
             onDismissRequest = { drmInfo = null },
             title = { Text("🔒 " + c.name) },
-            text = { Text(tr("Saluran ini disulitkan (DRM). Pemain Windows tidak dapat menyahsulitnya, jadi ia hanya boleh ditonton dalam app CloudXtream Android (telefon atau Android TV).\n\nSaluran lain dalam senarai yang tiada tanda 🔒 boleh dimainkan di sini. Untuk menyembunyikan saluran DRM: Tetapan → Umum → Live TV.",
-                "This channel is encrypted (DRM). The Windows player cannot decrypt it, so it can only be watched in the CloudXtream Android app (phone or Android TV).\n\nOther channels without 🔒 play here. To hide DRM channels: Settings → General → Live TV.")) },
+            text = { Text(tr("Saluran ini menggunakan DRM Widevine. Windows hanya boleh menyahsulit DRM ClearKey, jadi saluran ini hanya boleh ditonton dalam app CloudXtream Android (telefon atau Android TV).\n\nSaluran lain dalam senarai yang tiada tanda 🔒 boleh dimainkan di sini. Untuk menyembunyikan saluran DRM: Tetapan → Umum → Live TV.",
+                "This channel uses Widevine DRM. Windows can only decrypt ClearKey DRM, so this channel can only be watched in the CloudXtream Android app (phone or Android TV).\n\nOther channels without 🔒 play here. To hide DRM channels: Settings → General → Live TV.")) },
             confirmButton = { TextButton(onClick = { drmInfo = null }) { Text("OK") } },
         )
     }

@@ -20,9 +20,14 @@ data class LiveChannel(
     val userAgent: String? = null,
     val referer: String? = null,
     val tvgId: String? = null,
-    /** DRM from #KODIPROP (not playable with VLC). */
+    /**
+     * DRM from #KODIPROP: "clearkey|<keys>" (kid:key hex pairs or ClearKey JSON) and
+     * "clearkey-url|<licence server>" play here (decrypted by the app); "widevine|…" Android only.
+     */
     val drm: String? = null,
 ) {
+    /** DRM this PC can play: ClearKey (the keys are in the playlist or come from a ClearKey server). */
+    val playableHere get() = drm == null || drm.startsWith("clearkey")
     val isYoutube get() = url.startsWith("youtube:")
     val key get() = url
 
@@ -264,6 +269,7 @@ object Live {
         val out = ArrayList<LiveChannel>()
         var name: String? = null; var logo: String? = null; var group: String? = null; var tid: String? = null
         var ua: String? = null; var ref: String? = null; var grp: String? = null; var drm: String? = null
+        var licType: String? = null; var licKey: String? = null
         for (raw in text.lineSequence()) {
             val line = raw.trim()
             if (line.isEmpty()) continue
@@ -278,7 +284,13 @@ object Live {
                     tid = attrs["tvg-id"]?.takeIf { it.isNotBlank() }
                 }
                 line.startsWith("#EXTGRP:", true) -> grp = line.substringAfter(':').trim().takeIf { it.isNotEmpty() }
-                line.startsWith("#KODIPROP:", true) -> if (line.contains("license_type", true)) drm = "drm"
+                line.startsWith("#KODIPROP:", true) -> {
+                    val prop = line.substringAfter(':')
+                    val key = prop.substringBefore('=').trim().lowercase(); val value = prop.substringAfter('=', "").trim()
+                    if (key.endsWith("license_type")) licType = value.lowercase()
+                    if (key.endsWith("license_key")) licKey = value
+                    drm = drmOf(licType, licKey)
+                }
                 line.startsWith("#EXTVLCOPT:", true) -> {
                     val opt = line.substringAfter(':')
                     val key = opt.substringBefore('=').trim().lowercase(); val value = opt.substringAfter('=', "").trim()
@@ -302,11 +314,26 @@ object Live {
                             group ?: grp ?: "Lain-lain", ua, ref, tid, drm)
                         if (out.size >= MAX_CHANNELS) break
                     }
-                    name = null; logo = null; group = null; ua = null; ref = null; tid = null; drm = null
+                    name = null; logo = null; group = null; ua = null; ref = null; tid = null; drm = null; licType = null; licKey = null
                 }
             }
         }
         return out
+    }
+
+    /** #KODIPROP licence type and key -> the channel's DRM (see [LiveChannel.drm]). */
+    private fun drmOf(type: String?, key: String?): String? {
+        val k = key?.trim()?.takeIf { it.isNotEmpty() }
+        val t = type ?: if (k != null && Regex("^[0-9a-fA-F-]{32,36}:[0-9a-fA-F]{32}").containsMatchIn(k)) "clearkey" else return null
+        return when {
+            t.contains("widevine") || t.contains("playready") -> "widevine|" + (k ?: "")
+            t.contains("clearkey") || t.contains("org.w3") -> when {
+                k == null -> "widevine|"   // no keys: not playable here
+                k.startsWith("http") -> "clearkey-url|" + k.substringBefore('|')
+                else -> "clearkey|$k"
+            }
+            else -> "widevine|" + (k ?: "")
+        }
     }
 
     /** Category name key: "Malaysia", "MALAYSIA " and "MALAYSIA" are one; "A;B" is in both. */

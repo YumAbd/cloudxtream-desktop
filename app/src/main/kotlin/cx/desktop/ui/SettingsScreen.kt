@@ -143,8 +143,8 @@ private fun General() {
             liveAdult = it; cx.desktop.core.Live.showAdult = it
         }
         var hideDrm by remember { mutableStateOf(cx.desktop.core.Live.hideDrm) }
-        Toggle(tr("Sembunyikan saluran DRM", "Hide DRM channels"),
-            tr("Saluran yang disulitkan (🔒) hanya boleh dimainkan dalam app Android.", "Encrypted channels (🔒) play only in the Android app."), hideDrm) {
+        Toggle(tr("Sembunyikan saluran DRM Widevine", "Hide Widevine DRM channels"),
+            tr("Saluran Widevine (🔒) hanya boleh dimainkan dalam app Android. Saluran ClearKey dimainkan di sini.", "Widevine channels (🔒) play only in the Android app. ClearKey channels play here."), hideDrm) {
             hideDrm = it; cx.desktop.core.Live.hideDrm = it
         }
     }
