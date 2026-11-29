@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to publish (e.g. v1.0.0); empty = build only
+        description: Release tag to publish (e.g. v1.0.0, or v1.2.1-prerelease for a test build); empty = build only
         default: ''
 
 permissions:
@@ -66,8 +66,11 @@ jobs:
         run: |
           tag="${{ inputs.tag }}"
           [[ -z "$tag" && "$GITHUB_REF" == refs/tags/v* ]] && tag="$GITHUB_REF_NAME"
-          if [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "tag=$tag" >> "$GITHUB_OUTPUT"; echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          # A tag with a suffix (v1.2.1-prerelease) is a test build: published as a pre-release, which
+          # the app's update check and the download page (releases/latest) both skip.
+          if [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-[A-Za-z0-9.]+)?$ ]]; then
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"; echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+            [[ -n "${BASH_REMATCH[2]}" ]] && echo "prerelease=--prerelease" >> "$GITHUB_OUTPUT"
           else
             echo "version=1.0.0" >> "$GITHUB_OUTPUT"
           fi
@@ -135,4 +138,4 @@ jobs:
           - Extension sama seperti app Android, dikemas kini secara automatik daripada katalog CloudXtream.
           - Versi baharu dipaparkan dalam app dan boleh dipasang terus.
           NOTES
-          gh release create "$TAG" dist/* --title "CloudXtream untuk Windows $TAG" --notes-file notes.md --target "$GITHUB_SHA"
+          gh release create "$TAG" dist/* --title "CloudXtream untuk Windows $TAG" --notes-file notes.md --target "$GITHUB_SHA" ${{ steps.version.outputs.prerelease }}
