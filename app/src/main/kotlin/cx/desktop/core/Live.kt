@@ -135,6 +135,10 @@ object Live {
     var showAdult: Boolean
         get() = Settings.bool("live_show_adult", false)
         set(v) = Settings.set("live_show_adult", v)
+    /** DRM channels (encrypted, Android only) can be hidden on this PC. */
+    var hideDrm: Boolean
+        get() = Settings.bool("live_hide_drm", false)
+        set(v) = Settings.set("live_hide_drm", v)
 
     // ---------------- channels ----------------
     private fun sha(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }.take(24)

@@ -142,6 +142,11 @@ private fun General() {
             tr("Disembunyikan secara lalai dalam playlist IPTV.", "Hidden by default in IPTV playlists."), liveAdult) {
             liveAdult = it; cx.desktop.core.Live.showAdult = it
         }
+        var hideDrm by remember { mutableStateOf(cx.desktop.core.Live.hideDrm) }
+        Toggle(tr("Sembunyikan saluran DRM", "Hide DRM channels"),
+            tr("Saluran yang disulitkan (🔒) hanya boleh dimainkan dalam app Android.", "Encrypted channels (🔒) play only in the Android app."), hideDrm) {
+            hideDrm = it; cx.desktop.core.Live.hideDrm = it
+        }
     }
     Group(tr("Media pilihan", "Preferred media")) {
         Text(tr("Jenis kandungan yang dipaparkan di Utama dan Cari. Sumber lain disembunyikan.", "Content types shown in Home and Search. Other sources are hidden."), color = Palette.muted, fontSize = 12.sp)

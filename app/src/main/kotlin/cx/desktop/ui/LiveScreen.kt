@@ -124,7 +124,9 @@ fun LiveScreen(navigator: Navigator, radio: Boolean) {
     var reloadTick by remember { mutableStateOf(0) }
     val grid = rememberLazyGridState()
 
-    fun visible(list: List<LiveChannel>) = if (radio || Live.showAdult) list else list.filter { !Live.isAdult(it) }
+    var drmInfo by remember { mutableStateOf<LiveChannel?>(null) }
+    fun visible(list: List<LiveChannel>) = (if (radio || Live.showAdult) list else list.filter { !Live.isAdult(it) })
+        .let { l -> if (Live.hideDrm) l.filter { it.drm == null } else l }
 
     fun select(id: String, fresh: Boolean) {
         if (id != current) group = null
@@ -186,7 +188,7 @@ fun LiveScreen(navigator: Navigator, radio: Boolean) {
             runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI("https://www.youtube.com/" + c.url.removePrefix("youtube:") + "/live")) }
             return
         }
-        if (c.drm != null) { message = tr("Saluran ini dilindungi DRM dan hanya boleh dimainkan dalam app Android.", "This channel is DRM-protected and plays only in the Android app."); return }
+        if (c.drm != null) { drmInfo = c; return }
         val playable = list.filter { !it.isYoutube && it.drm == null }.ifEmpty { listOf(c) }
         val at = playable.indexOfFirst { it.key == c.key }.coerceAtLeast(0)
         val entry = { x: LiveChannel -> x.toJson().toString() to x.name }
@@ -250,7 +252,11 @@ fun LiveScreen(navigator: Navigator, radio: Boolean) {
             } else {
                 itemsIndexed(shown, key = { i, c -> i.toString() + c.key }) { _, c ->
                     val fav = c.key in favourites
-                    Tile(c.name, if (c.isYoutube) "YouTube" else (group?.takeIf { it != ALL } ?: Live.groupsOf(c).firstOrNull()?.second ?: c.group),
+                    Tile(c.name, when {
+                            c.isYoutube -> "YouTube"
+                            c.drm != null -> "🔒 " + tr("DRM · Android sahaja", "DRM · Android only")
+                            else -> group?.takeIf { it != ALL } ?: Live.groupsOf(c).firstOrNull()?.second ?: c.group
+                        },
                         c.logo, null, fav, {
                             Live.toggleFavourite(c, scopeKey)
                             favourites = Live.favourites(scopeKey).map { it.key }.toSet()
@@ -259,6 +265,16 @@ fun LiveScreen(navigator: Navigator, radio: Boolean) {
                 }
             }
         }
+    }
+
+    drmInfo?.let { c ->
+        AlertDialog(
+            onDismissRequest = { drmInfo = null },
+            title = { Text("🔒 " + c.name) },
+            text = { Text(tr("Saluran ini disulitkan (DRM). Pemain Windows tidak dapat menyahsulitnya, jadi ia hanya boleh ditonton dalam app CloudXtream Android (telefon atau Android TV).\n\nSaluran lain dalam senarai yang tiada tanda 🔒 boleh dimainkan di sini. Untuk menyembunyikan saluran DRM: Tetapan → Umum → Live TV.",
+                "This channel is encrypted (DRM). The Windows player cannot decrypt it, so it can only be watched in the CloudXtream Android app (phone or Android TV).\n\nOther channels without 🔒 play here. To hide DRM channels: Settings → General → Live TV.")) },
+            confirmButton = { TextButton(onClick = { drmInfo = null }) { Text("OK") } },
+        )
     }
 
     if (adding) AddPlaylistDialog(onDismiss = { adding = false }) { source -> Live.addOwn(source); adding = false; current = source.id; reloadTick++ }
