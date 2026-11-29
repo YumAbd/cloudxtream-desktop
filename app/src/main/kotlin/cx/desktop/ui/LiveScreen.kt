@@ -284,9 +284,15 @@ fun LiveScreen(navigator: Navigator, radio: Boolean) {
         AlertDialog(
             onDismissRequest = { drmInfo = null },
             title = { Text("🔒 " + c.name) },
-            text = { Text(tr("Saluran ini menggunakan DRM Widevine. Windows hanya boleh menyahsulit DRM ClearKey, jadi saluran ini hanya boleh ditonton dalam app CloudXtream Android (telefon atau Android TV).\n\nSaluran lain dalam senarai yang tiada tanda 🔒 boleh dimainkan di sini. Untuk menyembunyikan saluran DRM: Tetapan → Umum → Live TV.",
-                "This channel uses Widevine DRM. Windows can only decrypt ClearKey DRM, so this channel can only be watched in the CloudXtream Android app (phone or Android TV).\n\nOther channels without 🔒 play here. To hide DRM channels: Settings → General → Live TV.")) },
-            confirmButton = { TextButton(onClick = { drmInfo = null }) { Text("OK") } },
+            text = { Text(tr("Saluran ini menggunakan DRM Widevine. Pemain dalam app Windows hanya boleh menyahsulit DRM ClearKey.\n\nCuba \"Buka dalam pelayar\": Chrome, Edge atau Firefox ada Widevine sendiri. Ia berjaya jika pembekal strim membenarkan main dalam pelayar; jika tidak, saluran ini hanya boleh ditonton dalam app CloudXtream Android.\n\nUntuk menyembunyikan saluran DRM: Tetapan → Umum → Live TV.",
+                "This channel uses Widevine DRM. The Windows app's player can only decrypt ClearKey DRM.\n\nTry \"Open in browser\": Chrome, Edge and Firefox have Widevine built in. It works when the stream provider allows browser playback; otherwise this channel can only be watched in the CloudXtream Android app.\n\nTo hide DRM channels: Settings → General → Live TV.")) },
+            confirmButton = {
+                if (c.url.startsWith("https://")) TextButton(onClick = {
+                    drmInfo = null
+                    runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(browserPlayerUrl(c))) }
+                }) { Text(tr("Buka dalam pelayar", "Open in browser")) }
+            },
+            dismissButton = { TextButton(onClick = { drmInfo = null }) { Text(tr("Tutup", "Close")) } },
         )
     }
 
@@ -360,4 +366,23 @@ private fun AddPlaylistDialog(onDismiss: () -> Unit, onAdded: (LiveSource) -> Un
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Batal", "Cancel")) } },
     )
+}
+
+/**
+ * The server's browser player for a Widevine channel. Stream and licence go in the URL fragment,
+ * which the browser keeps to itself (never sent to the server).
+ */
+private fun browserPlayerUrl(c: LiveChannel): String {
+    fun enc(v: String) = java.net.URLEncoder.encode(v, Charsets.UTF_8).replace("+", "%20")
+    val drm = c.drm.orEmpty()
+    val part = drm.substringAfter('|', "").substringBefore('|').trim()
+    val fragment = buildList {
+        add("u=" + enc(c.url))
+        when {
+            drm.startsWith("widevine|") && part.startsWith("http") -> add("l=" + enc(part))
+            drm.startsWith("clearkey|") && part.isNotEmpty() -> add("k=" + enc(part))
+        }
+        add("t=" + enc(c.name))
+    }.joinToString("&")
+    return cx.desktop.core.Activation.ORIGIN + "/tv/watch#" + fragment
 }
